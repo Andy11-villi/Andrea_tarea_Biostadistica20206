@@ -1,0 +1,135 @@
+---
+title: "Distribución Weibull"
+lang: es
+---
+
+```{=html}
+<style>
+main.content {
+text-align: justify}
+</style>
+```
+
+```{r}
+#| label: setup
+#| echo: false
+#| message: false
+#| warning: false
+
+library(ggplot2)
+library(dplyr)
+library(gridExtra)
+library(knitr)
+library(kableExtra)
+library(RColorBrewer)
+library(plotly)
+library(scales)
+library(viridis)
+
+```
+
+Desarrollar como en la demás distribuciones, incluyendo la función de probabilidad y la función de distribución, gráficas considerando el cambio en los parámetros de la distribución. Características de la distribución (media, varianza, moda, cv). Un ejemplo con valores simulados y la verificación del teorema central del límite. Tomar como referencia principal el libro Introducción a la Probabilidad de Luis Rincón, páginas 278-281.
+```{r}
+k <- 2; eta <- 100
+mu <- eta*gamma(1+1/k)
+v <- eta^2*(gamma(1+2/k)-gamma(1+1/k)^2)
+moda <- if (k>1) eta*((k-1)/k)^(1/k) else 0
+c(media=mu,varianza=v,moda=moda,CV=sqrt(v)/mu)
+
+pweibull(100,shape=k,scale=eta)
+```
+```{r}
+x <- seq(0.1,450,length.out=1000)
+formas <- c(0.5,1,2,4); escalas <- c(50,100,150)
+antiguo <- par(mfrow = c(1, 1),mar=c(4,4,3,1))
+matplot(x,sapply(formas,function(k) dweibull(x,k,100)),type="l",lty=1,
+        col=1:4,xlab="x",ylab="Densidad",main="Forma; escala=100")
+legend("topright",paste("k=",formas),col=1:4,lty=1,cex=0.8)
+```
+```{r}
+matplot(x,sapply(formas,function(k) pweibull(x,k,100)),type="l",lty=1,
+        col=1:4,xlab="x",ylab="F(x)",main="Acumulada: varia forma")
+legend("bottomright",paste("k=",formas),col=1:4,lty=1,cex=0.8)
+```
+```{r}
+matplot(x,sapply(escalas,function(e) dweibull(x,2,e)),type="l",lty=1,
+        col=1:3,xlab="x",ylab="Densidad",main="Escala; forma=2")
+legend("topright",paste("eta=",escalas),col=1:3,lty=1,cex=0.8)
+```
+```{r}
+matplot(x,sapply(escalas,function(e) pweibull(x,2,e)),type="l",lty=1,
+        col=1:3,xlab="x",ylab="F(x)",main="Acumulada: varia escala")
+legend("bottomright",paste("eta=",escalas),col=1:3,lty=1,cex=0.8)
+
+par(antiguo)
+```
+
+```{r}
+comparar_densidad <- function(muestra, densidad, titulo, limite = NULL) {
+  if (is.null(limite)) limite <- range(muestra)
+  hist(muestra, probability = TRUE, breaks = 35, col = "lightblue",
+       border = "white", main = titulo, xlab = "Valor", ylab = "Densidad",
+       xlim = limite)
+  xx <- seq(limite[1], limite[2], length.out = 800)
+  lines(xx, densidad(xx), col = "red", lwd = 2)
+}
+```
+```{r}
+set.seed(309)
+k <- 2; eta <- 100
+vida <- rweibull(5000,shape=k,scale=eta)
+c(media_muestra=mean(vida),media_teoria=eta*gamma(1+1/k),
+  var_muestra=var(vida),var_teoria=eta^2*(gamma(1+2/k)-gamma(1+1/k)^2),
+  prob_superar100_simulada=mean(vida>100),
+  prob_superar100_teorica=pweibull(100,k,eta,lower.tail=FALSE))
+```
+```{r}
+comparar_densidad(vida,function(x) dweibull(x,k,eta),"Vida util Weibull",c(0,max(vida)))
+```
+
+```{r}
+comparar_densidad <- function(muestra, densidad, titulo, limite = NULL) {
+  if (is.null(limite)) limite <- range(muestra)
+  hist(muestra, probability = TRUE, breaks = 35, col = "lightblue",
+       border = "white", main = titulo, xlab = "Valor", ylab = "Densidad",
+       xlim = limite)
+  xx <- seq(limite[1], limite[2], length.out = 800)
+  lines(xx, densidad(xx), col = "red", lwd = 2)
+}
+
+ver_tcl <- function(generador, mu, var_pob,
+                    tamanos = c(5, 10, 30, 60, 120), B = 1000) {
+  tabla <- data.frame()
+  antiguo <- par(mfrow = c(1, 1), mar = c(4, 4, 3, 1))
+  on.exit(par(antiguo))
+  for (n in tamanos) {
+    medias <- replicate(B, mean(generador(n)))
+    error_estandar <- sqrt(var_pob / n)
+    comparar_densidad(medias,
+      function(x) dnorm(x, mean = mu, sd = error_estandar),
+      paste("Medias: n =", n))
+    # Momentos centrados: permiten describir asimetria y curtosis.
+    centradas <- medias - mean(medias)
+    m2 <- mean(centradas^2)
+    asimetria <- mean(centradas^3) / m2^(3/2)
+    curtosis <- mean(centradas^4) / m2^2
+    tabla <- rbind(tabla, data.frame(n = n, repeticiones = B,
+      media_observada = mean(medias), media_teorica = mu,
+      var_observada = var(medias), var_teorica = var_pob/n,
+      asimetria = asimetria, curtosis = curtosis))
+  }
+  print(tabla)
+  invisible(tabla)
+}
+```
+
+# Resolver el ejercicio.
+
+```{r}
+set.seed(310)
+k <- 2; eta <- 100
+mu <- eta*gamma(1+1/k)
+v <- eta^2*(gamma(1+2/k)-gamma(1+1/k)^2)
+ver_tcl(function(n) rweibull(n,k,eta),mu=mu,var_pob=v,
+        tamanos=c(5,10,30,60,120),B=1000)
+```
